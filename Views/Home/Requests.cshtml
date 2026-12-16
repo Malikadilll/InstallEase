@@ -1,0 +1,85 @@
+@{
+    ViewBag.Title = "Installment requests";
+    var rows = (List<Dictionary<string, object>>)ViewBag.Rows;
+    var isOwner = User.IsInRole("Owner"); var isAdmin = User.IsInRole("Admin"); var isCustomer = User.IsInRole("Customer");
+    var pending = rows.Count(r => r["Status"].ToString() == "Pending");
+}
+<div class="page-head">
+    <div class="titles">
+        <h1>Installment requests</h1>
+        <p>@(isOwner ? "Customers asking to buy from your shops on installments." : isAdmin ? "All installment requests on the platform." : "Plans you've applied for.")</p>
+    </div>
+    @if (pending > 0) { @Ui.Badge(pending + " pending", "amber") }
+</div>
+
+@if (rows.Count == 0)
+{
+    <div class="card empty">
+        <div class="icon-wrap">@Ui.Icon("file", 24)</div>
+        <h3>No requests yet</h3>
+        <p>@(isCustomer ? "Find a product in the marketplace and choose a plan to apply." : "Requests from customers will show up here.")</p>
+        @if (isCustomer) { <p style="margin-top:14px"><a class="btn" href="/">Browse products</a></p> }
+    </div>
+}
+<div class="stack">
+    @foreach (var r in rows)
+    {
+        var status = r["Status"].ToString();
+        int months = Convert.ToInt32(r["Months"]);
+        var monthly = ((decimal)r["Total"] - (decimal)r["DownPayment"]) / months;
+        <article class="card">
+            <div class="card-head">
+                <span class="icon-wrap tone-indigo" style="width:40px;height:40px;border-radius:11px;display:grid;place-items:center">@Ui.Icon("file", 20)</span>
+                <div>
+                    <h2>@r["Name"] @if (r["ConditionType"].ToString() == "Used") { @Ui.GradeBadge(r["Grade"].ToString()) }</h2>
+                    <span class="muted small">Request #@r["Id"] · @(isCustomer ? r["Shop"] : r["Customer"] + " · " + r["Shop"])</span>
+                </div>
+                <span class="spacer"></span>
+                @Ui.Badge(status)
+            </div>
+            <div class="card-body">
+                <div class="kv">
+                    <div><span>Item price</span><strong>@Ui.Money(r["Price"])</strong></div>
+                    <div><span>Plan</span><strong>@months months</strong></div>
+                    <div><span>Down payment</span><strong>@Ui.Money(r["DownPayment"])</strong></div>
+                    <div><span>Monthly</span><strong>@Ui.Money(monthly)</strong></div>
+                    <div><span>Total payable</span><strong>@Ui.Money(r["Total"])</strong></div>
+                </div>
+                @if (!isCustomer)
+                {
+                    <details class="customer-details" open="@(status == "Pending" && isOwner)">
+                        <summary>@Ui.Icon("user", 14) Customer details</summary>
+                        <div class="kv">
+                            <div><span>Name</span><strong>@r["Customer"]</strong></div>
+                            <div><span>Mobile</span><strong>@(r["Phone"].ToString() == "" ? "Not given" : r["Phone"])</strong></div>
+                            <div><span>CNIC</span><strong>@(r["CNIC"].ToString() == "" ? "No profile yet" : r["CNIC"])</strong></div>
+                            <div><span>Occupation</span><strong>@(r["Occupation"].ToString() == "" ? "—" : r["Occupation"])</strong></div>
+                            <div><span>Monthly income</span><strong>@(r["Income"].ToString() == "" ? "—" : Ui.Money(r["Income"]))</strong></div>
+                            <div><span>Deliver to</span><strong>@r["Address"]</strong></div>
+                        </div>
+                        @if (r["Income"] is decimal inc && inc > 0 && monthly > inc * 0.5m) { <p class="hint" style="color:#b45309">@Ui.Icon("alert", 14) The monthly installment is more than half of the customer's stated income.</p> }
+                    </details>
+                }
+                <p class="muted small" style="margin-top:10px">Sent @Ui.Ago(r["CreatedAt"])@if (r["OrderId"].ToString() != "") { <text> · <a href="/Home/Payments">Order #@r["OrderId"]</a></text> }</p>
+                @if (r["Note"].ToString() is { Length: > 0 } note) { <p class="hint" style="margin-top:14px">@Ui.Icon("file", 14) Note: @note</p> }
+                @if (status == "Pending" && !isAdmin)
+                {
+                    <form method="post" action="/Home/Decide" class="decision">
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" name="id" value="@r["Id"]">
+                        <input name="note" maxlength="300" placeholder="@(isOwner ? "Note to the customer (required to reject)" : "Reason for cancelling (optional)")" aria-label="Note">
+                        @if (isOwner)
+                        {
+                            <button name="decision" value="Approved" class="success" onclick="return confirm('Approve this request? One unit of stock will be reserved and the payment schedule created.')">@Ui.Icon("check", 16) Approve</button>
+                            <button name="decision" value="Rejected" class="danger" onclick="const n=this.form.note;n.value=n.value.trim();if(n.value.length<5){n.setCustomValidity('Give the customer a short reason (at least 5 characters).');n.reportValidity();n.oninput=()=>n.setCustomValidity('');return false}return confirm('Reject this request?')">Reject</button>
+                        }
+                        else
+                        {
+                            <button name="decision" value="Cancelled" class="danger" onclick="return confirm('Cancel this request?')">Cancel request</button>
+                        }
+                    </form>
+                }
+            </div>
+        </article>
+    }
+</div>

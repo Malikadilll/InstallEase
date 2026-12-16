@@ -1,0 +1,142 @@
+@{
+    ViewBag.Title = "Payments";
+    var rows = (List<Dictionary<string, object>>)ViewBag.Rows;
+    var cash = (List<Dictionary<string, object>>)ViewBag.Cash;
+    var isOwner = User.IsInRole("Owner"); var isAdmin = User.IsInRole("Admin"); var isCustomer = User.IsInRole("Customer");
+    var orders = rows.GroupBy(r => r["OrderId"]).ToList();
+    string StatusOf(Dictionary<string, object> r) => r["Status"].ToString()!;
+    var toConfirm = cash.Count(c => c["Status"].ToString() == "Pending");
+}
+<div class="page-head">
+    <div class="titles">
+        <h1>Schedules & cash</h1>
+        <p>@(isOwner ? "Record cash as customers pay. Each receipt is confirmed by the customer." : isCustomer ? "Your payment plans. Confirm each cash receipt the shop records." : "All payment schedules and cash receipts.")</p>
+    </div>
+</div>
+
+@if (orders.Count == 0)
+{
+    <div class="card empty">
+        <div class="icon-wrap">@Ui.Icon("wallet", 24)</div>
+        <h3>No payment plans yet</h3>
+        <p>A schedule is created as soon as a shop approves an installment request.</p>
+    </div>
+}
+
+<div class="stack">
+    @foreach (var o in orders)
+    {
+        var first = o.First();
+        decimal total = o.Sum(x => (decimal)x["Amount"]), paid = o.Sum(x => (decimal)x["Paid"]);
+        var pct = total > 0 ? (int)Math.Round(paid / total * 100) : 0;
+        var done = o.Count(x => x["Status"].ToString() == "Paid");
+        var orderStatus = first["OrderStatus"].ToString()!;
+        var cancelled = orderStatus == "Cancelled";
+        <article class="card">
+            <div class="card-head">
+                <span class="icon-wrap tone-green" style="width:40px;height:40px;border-radius:11px;display:grid;place-items:center">@Ui.Icon("wallet", 20)</span>
+                <div>
+                    <h2>@first["Name"]</h2>
+                    <span class="muted small">Order #@o.Key · @(isCustomer ? first["Shop"] : first["Customer"] + (first["Phone"].ToString() != "" ? " (" + first["Phone"] + ")" : "") + " · " + first["Shop"])</span>
+                    <div class="row" style="margin-top:6px;gap:6px">
+                        @Ui.Badge(orderStatus)
+                        @if ((isOwner && orderStatus == "Awaiting delivery"))
+                        {
+                            <form method="post" action="/Home/OrderStatus/@o.Key">@Html.AntiForgeryToken()<button name="status" value="Delivered" class="sm success" onclick="return confirm('Mark order #@o.Key as delivered to the customer?')">@Ui.Icon("truck", 14) Mark delivered</button></form>
+                        }
+                        @if ((isOwner || isAdmin) && orderStatus is "Awaiting delivery" or "Delivered" && paid == 0)
+                        {
+                            <form method="post" action="/Home/OrderStatus/@o.Key">@Html.AntiForgeryToken()<button name="status" value="Cancelled" class="sm danger" onclick="return confirm('Cancel order #@o.Key? The schedule stops, unconfirmed receipts are voided and the item goes back into stock.')">Cancel order</button></form>
+                        }
+                    </div>
+                </div>
+                <span class="spacer"></span>
+                <div style="min-width:200px">
+                    <div class="row small" style="justify-content:space-between"><strong>@Ui.Money(paid) of @Ui.Money(total)</strong><span class="muted">@done/@o.Count() paid</span></div>
+                    <div class="progress" style="margin-top:6px"><span style="width:@pct%"></span></div>
+                </div>
+            </div>
+            <div class="table-wrap">
+                <table>
+                    <thead><tr><th>Installment</th><th>Due date</th><th class="num">Amount</th><th class="num">Confirmed</th><th>Status</th>@if (isOwner) { <th class="num">Record cash</th> }</tr></thead>
+                    <tbody>
+                        @foreach (var r in o)
+                        {
+                            var n = Convert.ToInt32(r["Number"]);
+                            var outstanding = (decimal)r["Amount"] - (decimal)r["Recorded"];
+                            <tr>
+                                <td><strong>@(n == 0 ? "Down payment" : "Month " + n)</strong></td>
+                                <td>@Ui.Date(r["DueDate"])</td>
+                                <td class="num">@Ui.Money(r["Amount"])</td>
+                                <td class="num">@Ui.Money(r["Paid"])</td>
+                                <td>@Ui.Badge(StatusOf(r))</td>
+                                @if (isOwner)
+                                {
+                                    <td class="num">
+                                        @if (cancelled) { <span class="muted small">Order cancelled</span> }
+                                        else if (outstanding > 0)
+                                        {
+                                            <form method="post" action="/Home/Cash" class="inline-form">
+                                                @Html.AntiForgeryToken()
+                                                <input type="hidden" name="id" value="@r["Id"]">
+                                                <input name="amount" type="number" min="0.01" max="@Ui.Value(outstanding)" step="0.01" value="@Ui.Value(outstanding)" aria-label="Amount received" required>
+                                                <button name="operation" value="Record" class="sm">Record</button>
+                                            </form>
+                                        }
+                                        else { <span class="muted small">Fully recorded</span> }
+                                    </td>
+                                }
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </article>
+    }
+</div>
+
+<div class="section-title"><h2>Cash receipts</h2>@if (isCustomer && toConfirm > 0) { @Ui.Badge(toConfirm + " to confirm", "amber") }</div>
+<div class="card">
+    @if (cash.Count == 0)
+    {
+        <div class="empty"><div class="icon-wrap">@Ui.Icon("file", 24)</div><h3>No receipts yet</h3><p>@(isOwner ? "Record a cash payment above to create a receipt." : "Receipts appear when the shop records a cash payment.")</p></div>
+    }
+    else
+    {
+        <div class="table-wrap">
+            <table>
+                <thead><tr><th>Receipt</th><th>For</th><th>Recorded</th><th class="num">Amount</th><th>Status</th><th></th></tr></thead>
+                <tbody>
+                    @foreach (var c in cash)
+                    {
+                        var st = c["Status"].ToString();
+                        var n = Convert.ToInt32(c["Number"]);
+                        <tr>
+                            <td><code title="@c["Receipt"]">@c["Receipt"].ToString()![..8].ToUpper()</code></td>
+                            <td>@c["Name"] <span class="muted small">· @(n == 0 ? "Down payment" : "Month " + n)</span></td>
+                            <td>@Ui.Date(c["CreatedAt"])</td>
+                            <td class="num"><strong>@Ui.Money(c["Amount"])</strong></td>
+                            <td>@Ui.Badge(st)</td>
+                            <td class="actions">
+                                <a class="btn sm ghost" href="/Home/Receipt/@c["Id"]" title="View or print this receipt">@Ui.Icon("printer", 14) Receipt</a>
+                                <form method="post" action="/Home/Cash">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="id" value="@c["Id"]">
+                                    @if (isCustomer && st == "Pending")
+                                    {
+                                        <button name="operation" value="Confirmed" class="sm success">@Ui.Icon("check", 14) I paid this</button>
+                                        <button name="operation" value="Disputed" class="sm danger">Dispute</button>
+                                    }
+                                    @if (isAdmin && st != "Void")
+                                    {
+                                        <button name="operation" value="Void" class="sm danger" onclick="return confirm('Void this receipt?')">Void</button>
+                                    }
+                                </form>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>

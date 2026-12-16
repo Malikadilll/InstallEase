@@ -1,0 +1,174 @@
+@{
+    var p = (Dictionary<string, object>)ViewBag.Product;
+    var photos = (List<Dictionary<string, object>>)ViewBag.Photos;
+    var history = (List<Dictionary<string, object>>)ViewBag.History;
+    var summary = ViewBag.Summary as ConditionController.AiSummary;
+    string? unavailable = ViewBag.AiUnavailable;
+    int maxPhotos = ViewBag.MaxPhotos;
+    ViewBag.Title = "Condition check · " + p["Name"];
+    var current = p["ConditionType"].ToString() == "Used" ? p["Grade"].ToString() : null;
+    var gradeText = new Dictionary<string, string> { ["A"] = "Like new", ["B"] = "Light wear", ["C"] = "Visible wear", ["D"] = "Damaged" };
+    var gradeHelp = new Dictionary<string, string>
+    {
+        ["A"] = "No visible defects. Plans up to 12 months.",
+        ["B"] = "Light scratches, faded keys, stains. Plans up to 12 months.",
+        ["C"] = "Deep scratches, dents, small body cracks. Plans up to 9 months.",
+        ["D"] = "Cracked screen, broken or missing parts. Up to 6 months, 30% down.",
+    };
+    double Pct(object v) => v is decimal d ? (double)d : 0;
+}
+<a class="back" href="/Home/Manage/Products">@Ui.Icon("arrow", 16) Products</a>
+<div class="page-head">
+    <span class="icon-wrap tone-indigo" style="width:48px;height:48px;border-radius:13px;display:grid;place-items:center">@Ui.Icon("shield", 24)</span>
+    <div class="titles">
+        <h1>AI condition check</h1>
+        <p>@p["Name"] · @p["Shop"]. Upload photos of the item; the AI suggests an A–D grade and you confirm it.</p>
+    </div>
+    <span class="row small">Current: @if (current != null) { @Ui.GradeBadge(current) <span>@gradeText[current]</span> } else { <span class="pill">New item (no grade)</span> }</span>
+</div>
+
+@if (unavailable != null)
+{
+    <div class="alert error">@Ui.Icon("alert", 18)<span>AI grading is unavailable: @unavailable You can still upload photos and choose the grade yourself.</span></div>
+}
+
+<div class="apply">
+    <div class="stack">
+        <div class="card">
+            <div class="card-head"><h2>Photos</h2><span class="spacer"></span><span class="muted small">@photos.Count of @maxPhotos</span></div>
+            <div class="card-body">
+                @if (photos.Count == 0)
+                {
+                    <div class="empty" style="padding:20px 10px">
+                        <div class="icon-wrap">@Ui.Icon("plus", 24)</div>
+                        <h3>No photos yet</h3>
+                        <p>Add clear photos of the screen, keyboard, lid and sides. More angles give a better grade.</p>
+                    </div>
+                }
+                else
+                {
+                    <div class="photo-grid">
+                        @foreach (var ph in photos)
+                        {
+                            var g = ph["AiGrade"].ToString();
+                            <figure class="photo">
+                                <a href="@ph["Path"]" target="_blank" rel="noopener"><img src="@ph["Path"]" alt="Product photo" loading="lazy"></a>
+                                <figcaption>
+                                    @if (g != "") { @Ui.GradeBadge(g) <span class="small">@(Pct(ph["P" + g]).ToString("P0"))</span> }
+                                    else { <span class="small muted">Not graded</span> }
+                                    <span class="spacer"></span>
+                                    <form method="post" action="/Home/DeletePhoto" onsubmit="return confirm('Remove this photo?')">@Html.AntiForgeryToken()<input type="hidden" name="id" value="@ph["Id"]"><button class="sm ghost" title="Remove photo">@Ui.Icon("trash", 15)</button></form>
+                                </figcaption>
+                            </figure>
+                        }
+                    </div>
+                }
+                @if (photos.Count < maxPhotos)
+                {
+                    <form method="post" action="/Home/UploadPhotos/@p["Id"]" enctype="multipart/form-data" class="upload" id="upload">
+                        @Html.AntiForgeryToken()
+                        <label class="drop">
+                            @Ui.Icon("plus", 22)
+                            <span><strong>Choose photos</strong> or drag them here</span>
+                            <small class="muted">JPEG, PNG or WebP · up to 8 MB each · @(maxPhotos - photos.Count) more allowed</small>
+                            <input type="file" name="photos" accept="image/jpeg,image/png,image/webp" multiple required>
+                        </label>
+                        <button class="block" id="upload-btn">@Ui.Icon("shield", 18) Upload & run AI check</button>
+                    </form>
+                }
+                @if (photos.Count > 0 && unavailable == null)
+                {
+                    <form method="post" action="/Home/Regrade/@p["Id"]" style="margin-top:10px">@Html.AntiForgeryToken()<button class="secondary sm">Re-check all photos with the current model</button></form>
+                }
+            </div>
+        </div>
+    </div>
+
+    <div class="stack">
+        <div class="card card-body">
+            <h2>AI suggestion</h2>
+            @if (summary == null)
+            {
+                <p class="muted" style="margin-top:8px">Upload photos to get a suggested grade.</p>
+            }
+            else
+            {
+                <div class="row" style="margin-top:14px">
+                    <span class="grade g@(summary.Grade)" style="width:56px;height:56px;font-size:26px;border-radius:14px">@summary.Grade</span>
+                    <div>
+                        <div style="font-size:20px;font-weight:700">@gradeText[summary.Grade]</div>
+                        <div class="muted small">@summary.Confidence.ToString("P0") confident · from @summary.Photos photo@(summary.Photos == 1 ? "" : "s")</div>
+                    </div>
+                </div>
+                <div class="probs">
+                    @for (var i = 0; i < 4; i++)
+                    {
+                        var g = "ABCD"[i].ToString();
+                        <div class="prob"><span>@g</span><div class="track"><span class="fill g@(g)" style="width:@((summary.Probs[i] * 100).ToString("0"))%"></span></div><span class="num">@summary.Probs[i].ToString("P0")</span></div>
+                    }
+                </div>
+                @if (summary.Confidence < 0.5)
+                {
+                    <p class="hint">@Ui.Icon("alert", 14) The AI isn't sure about this one. Check the photos carefully before confirming.</p>
+                }
+            }
+            <p class="hint" style="margin-top:12px">The AI is an assistant, not a judge: it agrees with the reference grades about 64% of the time, so always look at the item yourself.</p>
+        </div>
+
+        <form method="post" action="/Home/ConfirmGrade/@p["Id"]" class="card card-body">
+            @Html.AntiForgeryToken()
+            <h2>Confirm grade</h2>
+            <div class="grade-pick">
+                @foreach (var g in new[] { "A", "B", "C", "D" })
+                {
+                    var preselect = current ?? summary?.Grade ?? "A";   // the saved grade wins; otherwise start from the AI pick
+                    <label>
+                        <input type="radio" name="grade" value="@g" checked="@(g == preselect)">
+                        <span>@Ui.GradeBadge(g) <strong>@gradeText[g]</strong>@if (summary?.Grade == g) { <em class="badge indigo">AI pick</em> }<small>@gradeHelp[g]</small></span>
+                    </label>
+                }
+            </div>
+            <label style="margin-top:12px">Note (optional)<input name="reason" maxlength="500" placeholder="e.g. small dent on the lid, screen perfect"></label>
+            <button class="block" style="margin-top:14px">@Ui.Icon("check", 18) Save grade</button>
+        </form>
+
+        @if (history.Count > 0)
+        {
+            <div class="card">
+                <div class="card-head"><h2>History</h2></div>
+                <div class="table-wrap">
+                    <table>
+                        <thead><tr><th>Date</th><th>Grade</th><th>AI</th><th>Note</th></tr></thead>
+                        <tbody>
+                            @foreach (var h in history)
+                            {
+                                <tr>
+                                    <td class="small">@Ui.Date(h["CreatedAt"])</td>
+                                    <td>@Ui.GradeBadge(h["Grade"].ToString())</td>
+                                    <td class="small">@(h["AiGrade"].ToString() is { Length: > 0 } ag ? $"{ag} ({Pct(h["AiConfidence"]):P0})" : "—")</td>
+                                    <td class="small">@h["Reason"]</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        }
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        // Show what was chosen, and a busy state while the AI runs (a few seconds).
+        const f = document.querySelector('#upload input[type=file]');
+        if (f) {
+            const drop = f.closest('.drop');
+            f.addEventListener('change', () => drop.querySelector('strong').textContent = f.files.length + ' photo' + (f.files.length === 1 ? '' : 's') + ' selected');
+            ['dragover', 'dragenter'].forEach(e => drop.addEventListener(e, () => drop.classList.add('over')));
+            ['dragleave', 'drop'].forEach(e => drop.addEventListener(e, () => drop.classList.remove('over')));
+            document.getElementById('upload').addEventListener('submit', () => {
+                const b = document.getElementById('upload-btn'); b.disabled = true; b.textContent = 'Uploading and checking…';
+            });
+        }
+    </script>
+}

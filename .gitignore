@@ -1,0 +1,17 @@
+# Build output and IDE files
+bin/
+obj/
+.vs/
+*.user
+tests/UnitTests/bin/
+tests/UnitTests/obj/
+# Python training pipeline: virtual env and large datasets/outputs stay local
+ml/.venv/
+ml/data/
+ml/output/*.pt
+__pycache__/
+# Uploaded product photos are user data, not source
+wwwroot/uploads/
+ml/output/*.onnx
+ml/output/predictions.csv
+ml/logs/

@@ -1,0 +1,80 @@
+@using System.Security.Claims
+@inject NotificationService Notes
+@{
+    var action = ViewContext.RouteData.Values["action"]?.ToString();
+    string Active(params string[] names) => names.Contains(action) ? "active" : "";
+    var signedIn = User.Identity?.IsAuthenticated == true;
+    var name = User.Identity?.Name ?? "";
+    var role = User.FindFirstValue(ClaimTypes.Role) ?? "";
+    var unread = signedIn ? Notes.Unread(int.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!)) : 0;
+    var initials = string.Concat(name.Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(2).Select(w => char.ToUpper(w[0])));
+}
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <title>@(ViewBag.Title is string t ? t + " · InstallEase" : "InstallEase — buy now, pay in installments")</title>
+    <link rel="stylesheet" href="/css/site.css" asp-append-version="true">
+</head>
+<body>
+    <header class="topbar">
+        <div class="topbar-inner">
+            <a class="brand" href="/"><span class="brand-mark">IE</span><span>Install<b>Ease</b></span></a>
+            <nav class="nav">
+                <a class="@Active("Index", "Apply")" href="/">Marketplace</a>
+                @if (signedIn)
+                {
+                    <a class="@Active("Dashboard", "Manage")" href="/Home/Dashboard">Dashboard</a>
+                    @if (role != "Admin") { <a class="@Active("Requests")" href="/Home/Requests">Requests</a> }
+                    else { <a class="@Active("Requests")" href="/Home/Requests">All requests</a> }
+                    <a class="@Active("Payments", "Receipt")" href="/Home/Payments">Payments</a>
+                    <a class="@Active("Reviews")" href="/Home/Reviews">Reviews</a>
+                    @if (role != "Customer") { <a class="@Active("Reports")" href="/Home/Reports">Reports</a> }
+                }
+            </nav>
+            @if (signedIn)
+            {
+                <a class="bell @Active("Notifications")" href="/Home/Notifications" title="Notifications" aria-label="Notifications, @unread unread">@Ui.Icon("bell", 20)@if (unread > 0) { <span class="count">@(unread > 99 ? "99+" : unread)</span> }</a>
+                <div class="user-chip">
+                    <a class="avatar" href="/Home/Manage/Account" title="My account">@initials</a>
+                    <span class="who"><strong>@name</strong><span class="muted small">@(role == "Owner" ? "Shop owner" : role)</span></span>
+                    <form action="/Home/Logout" method="post">@Html.AntiForgeryToken()<button class="ghost sm" title="Sign out">@Ui.Icon("logout", 16) Sign out</button></form>
+                </div>
+            }
+            else
+            {
+                <div class="row">
+                    <a class="btn ghost" href="/Home/Login">Sign in</a>
+                    <a class="btn" href="/Home/Register">Get started</a>
+                </div>
+            }
+        </div>
+    </header>
+    <main>
+        @if (TempData["Error"] is string err) { <div class="alert error" role="alert">@Ui.Icon("alert", 18)<span>@err</span></div> }
+        @if (TempData["Ok"] is string ok) { <div class="alert ok" role="status">@Ui.Icon("check", 18)<span>@ok</span></div> }
+        @RenderBody()
+    </main>
+    <footer>
+        <div class="footer-inner">
+            <span><strong>InstallEase</strong> · Buy now, pay in cash installments at your local shop</span>
+            <span class="spacer"></span>
+            <span>Prices in PKR · Semester project prototype</span>
+        </div>
+    </footer>
+    <script>
+        // Highlight invalid fields once the user tries to submit, and stop double clicks from submitting twice.
+        document.addEventListener('invalid', e => e.target.form?.classList.add('was-validated'), true);
+        document.addEventListener('submit', e => {
+            const f = e.target;
+            if (e.defaultPrevented) return;
+            if (f.dataset.sent) { e.preventDefault(); return; }
+            f.dataset.sent = '1';
+            setTimeout(() => document.querySelectorAll('button').forEach(b => { if (b.form === f) b.disabled = true; }), 0);
+        });
+        window.addEventListener('pageshow', () => document.querySelectorAll('form[data-sent]').forEach(f => { delete f.dataset.sent; document.querySelectorAll('button').forEach(b => { if (b.form === f) b.disabled = false; }); }));
+    </script>
+    @await RenderSectionAsync("Scripts", required: false)
+</body>
+</html>

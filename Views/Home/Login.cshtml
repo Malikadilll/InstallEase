@@ -1,0 +1,66 @@
+@inject IWebHostEnvironment Env
+@{
+    ViewBag.Title = "Sign in";
+    var demos = new[] {
+        (Role: "Customer", Email: "customer@demo.local", Icon: "user", Text: "Browse, apply for plans, confirm payments"),
+        (Role: "Shop owner", Email: "owner@demo.local", Icon: "store", Text: "Approve requests, record cash"),
+        (Role: "Admin", Email: "admin@demo.local", Icon: "shield", Text: "Manage shops, users, categories"),
+    };
+}
+<div class="card auth-wrap">
+    <aside class="auth-side">
+        <span class="eyebrow" style="color:#a5b4fc">InstallEase</span>
+        <h2>Buy what you need today. Pay for it month by month.</h2>
+        <p>Cash installment plans from verified local shops, with every payment confirmed by both sides.</p>
+        <ul>
+            <li>@Ui.Icon("calendar", 18) Plans from 3 to 12 months</li>
+            <li>@Ui.Icon("shield", 18) Used items graded A–D for condition</li>
+            <li>@Ui.Icon("wallet", 18) Cash receipts you confirm or dispute</li>
+        </ul>
+    </aside>
+    <section class="auth-form">
+        <div>
+            <h1>Welcome back</h1>
+            <p class="muted" style="margin-top:6px">Sign in to manage your plans and payments.</p>
+        </div>
+        @if (ViewBag.Error is string e) { <div class="alert error" style="margin:0">@Ui.Icon("alert", 18)<span>@e</span></div> }
+        <form method="post" class="stack" id="login">
+            @Html.AntiForgeryToken()
+            <label>Email<input type="email" name="email" id="email" value="@ViewBag.Email" autocomplete="username" required autofocus></label>
+            <label>Password<input type="password" name="password" id="password" autocomplete="current-password" required><a class="small forgot" href="/Home/ForgotPassword">Forgot password?</a></label>
+            <button class="lg block" id="signin">Sign in</button>
+        </form>
+
+        @if (Env.IsDevelopment())
+        {
+            <div class="divider">Try a demo account</div>
+            <div class="demo-grid">
+                @foreach (var d in demos)
+                {
+                    <button type="button" class="demo" data-email="@d.Email" data-role="@d.Role">
+                        <span class="icon-wrap">@Ui.Icon(d.Icon, 18)</span>
+                        @d.Role
+                        <small>@d.Text</small>
+                    </button>
+                }
+            </div>
+            <p class="hint" style="margin:0">Fills in the email and password for that role. Press <strong>Sign in</strong> to continue.</p>
+        }
+        <p class="muted small">New here? <a href="/Home/Register">Create an account</a></p>
+    </section>
+</div>
+
+@section Scripts {
+    <script>
+        // Demo accounts are seeded by Db.Initialize in development; they all share this password.
+        document.querySelectorAll('.demo').forEach(b => b.addEventListener('click', () => {
+            document.querySelectorAll('.demo').forEach(x => x.classList.remove('selected'));
+            b.classList.add('selected');
+            document.getElementById('email').value = b.dataset.email;
+            document.getElementById('password').value = 'Demo@12345';
+            const s = document.getElementById('signin');
+            s.textContent = 'Sign in as ' + b.dataset.role;
+            s.focus();
+        }));
+    </script>
+}

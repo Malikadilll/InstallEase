@@ -1,0 +1,113 @@
+@{
+    ViewBag.Title = "Reports";
+    var f = (ReportService.Filter)ViewBag.Filter;
+    var shops = (List<Dictionary<string, object>>)ViewBag.Shops;
+    var t = (Dictionary<string, object>)ViewBag.Totals;
+    var byShop = (List<Dictionary<string, object>>)ViewBag.ByShop;
+    var byDay = (List<Dictionary<string, object>>)ViewBag.ByDay;
+    var top = (List<Dictionary<string, object>>)ViewBag.Top;
+    var overdue = (List<Dictionary<string, object>>)ViewBag.Overdue;
+    int overdueTotal = ViewBag.OverdueTotal, page = ViewBag.Page, pages = ViewBag.Pages;
+    var qs = $"from={f.From:yyyy-MM-dd}&to={f.To:yyyy-MM-dd}" + (f.ShopId != null ? $"&shop={f.ShopId}" : "");
+    var maxDay = byDay.Count > 0 ? byDay.Max(d => (decimal)d["Amount"]) : 0;
+}
+<a class="back" href="/Home/Dashboard">@Ui.Icon("arrow", 16) Dashboard</a>
+<div class="page-head">
+    <span class="icon-wrap tone-green" style="width:48px;height:48px;border-radius:13px;display:grid;place-items:center">@Ui.Icon("chart", 24)</span>
+    <div class="titles">
+        <h1>Reports</h1>
+        <p>@(User.IsInRole("Admin") ? "Requests, sales and cash collected across all shops." : "Requests, sales and cash collected in your shops.") @Ui.Date(f.From) – @Ui.Date(f.To)</p>
+    </div>
+    <a class="btn secondary" href="/Home/ReportCsv?@qs">@Ui.Icon("file", 16) Download CSV</a>
+    <button class="secondary no-print" onclick="window.print()">@Ui.Icon("printer", 16) Print</button>
+</div>
+
+<form method="get" class="card filters no-print" action="/Home/Reports">
+    <label class="inline">From<input type="date" name="from" value="@f.From.ToString("yyyy-MM-dd")" max="@DateTime.Today.ToString("yyyy-MM-dd")" required></label>
+    <label class="inline">To<input type="date" name="to" value="@f.To.ToString("yyyy-MM-dd")" required></label>
+    <select name="shop" aria-label="Shop"><option value="">All @(User.IsInRole("Admin") ? "" : "my ")shops</option>@foreach (var s in shops) { <option value="@s["Id"]" selected="@(f.ShopId == (int)s["Id"])">@s["Name"]</option> }</select>
+    <button>@Ui.Icon("filter", 16) Show</button>
+    <span class="row small">
+        <a href="/Home/Reports?from=@DateTime.Today.ToString("yyyy-MM-dd")&to=@DateTime.Today.ToString("yyyy-MM-dd")">Today</a> ·
+        <a href="/Home/Reports">Last 30 days</a> ·
+        <a href="/Home/Reports?from=@(new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1).ToString("yyyy-MM-dd"))&to=@DateTime.Today.ToString("yyyy-MM-dd")">This month</a> ·
+        <a href="/Home/Reports?from=@(new DateTime(DateTime.Today.Year, 1, 1).ToString("yyyy-MM-dd"))&to=@DateTime.Today.ToString("yyyy-MM-dd")">This year</a>
+    </span>
+</form>
+@if (ViewBag.FilterError is string fe) { <div class="alert info">@Ui.Icon("alert", 18)<span>@fe</span></div> }
+
+<div class="grid grid-4">
+    <div class="card stat"><span class="icon-wrap tone-amber">@Ui.Icon("file", 22)</span><span><span class="value">@t["Requests"]</span><span class="label">Requests received (@t["Approved"] approved)</span></span></div>
+    <div class="card stat"><span class="icon-wrap tone-indigo">@Ui.Icon("box", 22)</span><span><span class="value">@Ui.Money(t["Sales"])</span><span class="label">Installment sales (total payable)</span></span></div>
+    <div class="card stat"><span class="icon-wrap tone-green">@Ui.Icon("wallet", 22)</span><span><span class="value">@Ui.Money(t["Collected"])</span><span class="label">Cash collected (confirmed)</span></span></div>
+    <div class="card stat"><span class="icon-wrap tone-red">@Ui.Icon("alert", 22)</span><span><span class="value">@Ui.Money(t["Overdue"])</span><span class="label">Overdue right now</span></span></div>
+</div>
+
+<div class="report-grid">
+    <section class="card">
+        <div class="card-head">@Ui.Icon("store", 18)<h2>By shop</h2></div>
+        <div class="table-wrap">
+            <table>
+                <thead><tr><th>Shop</th><th class="num">Requests</th><th class="num">Orders</th><th class="num">Sales</th><th class="num">Collected</th></tr></thead>
+                <tbody>
+                    @foreach (var s in byShop) { <tr><td><strong>@s["Name"]</strong></td><td class="num">@s["Requests"]</td><td class="num">@s["Orders"]</td><td class="num">@Ui.Money(s["Sales"])</td><td class="num">@Ui.Money(s["Collected"])</td></tr> }
+                    @if (byShop.Count == 0) { <tr><td colspan="5" class="muted">No shops.</td></tr> }
+                </tbody>
+            </table>
+        </div>
+    </section>
+    <section class="card">
+        <div class="card-head">@Ui.Icon("calendar", 18)<h2>Cash collected by day</h2></div>
+        <div class="table-wrap">
+            <table>
+                <thead><tr><th>Date</th><th class="num">Receipts</th><th class="num">Amount</th><th style="width:40%"></th></tr></thead>
+                <tbody>
+                    @foreach (var d in byDay)
+                    {
+                        var w = maxDay > 0 ? (int)Math.Round((decimal)d["Amount"] / maxDay * 100) : 0;
+                        <tr><td>@Ui.Date(d["Day"])</td><td class="num">@d["Receipts"]</td><td class="num">@Ui.Money(d["Amount"])</td><td><div class="progress"><span style="width:@w%"></span></div></td></tr>
+                    }
+                    @if (byDay.Count == 0) { <tr><td colspan="4" class="muted">No confirmed cash in this period.</td></tr> }
+                </tbody>
+            </table>
+        </div>
+    </section>
+</div>
+
+<section class="card" style="margin-top:20px">
+    <div class="card-head">@Ui.Icon("star", 18)<h2>Top products in this period</h2></div>
+    <div class="table-wrap">
+        <table>
+            <thead><tr><th>Product</th><th>Shop</th><th class="num">Orders</th><th class="num">Sales</th></tr></thead>
+            <tbody>
+                @foreach (var p in top) { <tr><td><strong>@p["Name"]</strong></td><td>@p["Shop"]</td><td class="num">@p["Orders"]</td><td class="num">@Ui.Money(p["Sales"])</td></tr> }
+                @if (top.Count == 0) { <tr><td colspan="4" class="muted">No orders in this period.</td></tr> }
+            </tbody>
+        </table>
+    </div>
+</section>
+
+<section class="card" style="margin-top:20px" id="overdue">
+    <div class="card-head">@Ui.Icon("alert", 18)<h2>Overdue installments</h2><span class="spacer"></span>@Ui.Badge(overdueTotal + " overdue", overdueTotal > 0 ? "red" : "gray")</div>
+    <div class="table-wrap">
+        <table>
+            <thead><tr><th>Customer</th><th>Phone</th><th>Product</th><th>Installment</th><th>Was due</th><th class="num">Days late</th><th class="num">Still owed</th></tr></thead>
+            <tbody>
+                @foreach (var o in overdue)
+                {
+                    var n = Convert.ToInt32(o["Number"]);
+                    <tr><td><strong>@o["Customer"]</strong></td><td>@(o["Phone"].ToString() == "" ? "—" : o["Phone"])</td><td>@o["Product"] <span class="muted small">· order #@o["OrderId"] · @o["Shop"]</span></td><td>@(n == 0 ? "Down payment" : "Month " + n)</td><td>@Ui.Date(o["DueDate"])</td><td class="num">@o["DaysLate"]</td><td class="num"><strong>@Ui.Money(o["Remaining"])</strong></td></tr>
+                }
+                @if (overdue.Count == 0) { <tr><td colspan="7" class="muted">Nothing is overdue. 🎉</td></tr> }
+            </tbody>
+        </table>
+    </div>
+</section>
+@if (pages > 1)
+{
+    <nav class="pager no-print" aria-label="Pages">
+        @if (page > 1) { <a class="btn secondary sm" href="/Home/Reports?@qs&page=@(page - 1)#overdue">← Previous</a> }
+        <span class="muted small">Page @(page) of @pages</span>
+        @if (page < pages) { <a class="btn secondary sm" href="/Home/Reports?@qs&page=@(page + 1)#overdue">Next →</a> }
+    </nav>
+}

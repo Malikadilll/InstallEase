@@ -1,0 +1,94 @@
+@{
+    ViewBag.Title = "Notifications";
+    var rows = (List<Dictionary<string, object>>)ViewBag.Rows;
+    int unread = ViewBag.Unread, page = ViewBag.Page, pages = ViewBag.Pages, total = ViewBag.Total;
+    bool unreadOnly = ViewBag.UnreadOnly;
+    var isAdmin = User.IsInRole("Admin");
+    var announcements = ViewBag.Announcements as List<Dictionary<string, object>>;
+    string Icon(string m) => m.StartsWith("📢") ? "megaphone" : m.StartsWith("Overdue") ? "alert" : m.StartsWith("Reminder") ? "clock"
+        : m.Contains("review") ? "star" : m.Contains("receipt") || m.Contains("recorded") || m.StartsWith("Payment") ? "wallet" : m.Contains("order") ? "truck" : "bell";
+    string Tone(string m) => m.StartsWith("Overdue") || m.Contains("disputed") ? "red" : m.StartsWith("Reminder") ? "amber" : m.StartsWith("📢") ? "indigo" : "green";
+    string Link(int pg) => $"/Home/Notifications?{(unreadOnly ? "show=unread&" : "")}page={pg}";
+}
+<a class="back" href="/Home/Dashboard">@Ui.Icon("arrow", 16) Dashboard</a>
+<div class="page-head">
+    <span class="icon-wrap tone-indigo" style="width:48px;height:48px;border-radius:13px;display:grid;place-items:center">@Ui.Icon("bell", 24)</span>
+    <div class="titles">
+        <h1>Notifications</h1>
+        <p>Request decisions, payments, reminders before due dates and overdue alerts.</p>
+    </div>
+    <div class="row">
+        <a class="btn sm @(unreadOnly ? "ghost" : "secondary")" href="/Home/Notifications">All</a>
+        <a class="btn sm @(unreadOnly ? "secondary" : "ghost")" href="/Home/Notifications?show=unread">Unread (@unread)</a>
+        @if (unread > 0) { <form method="post" action="/Home/ReadAll">@Html.AntiForgeryToken()<button class="sm">@Ui.Icon("check", 14) Mark all read</button></form> }
+        @if (total > unread) { <form method="post" action="/Home/DeleteRead" onsubmit="return confirm('Delete all read notifications?')">@Html.AntiForgeryToken()<button class="sm secondary">@Ui.Icon("trash", 14) Delete read</button></form> }
+    </div>
+</div>
+
+@if (isAdmin)
+{
+    <details class="card" style="margin-bottom:20px" open="@(TempData.Peek("Draft") != null)">
+        <summary class="card-head" style="cursor:pointer;list-style:none">@Ui.Icon("megaphone", 18)<h2>Send an announcement</h2><span class="spacer"></span><span class="muted small">Click to expand</span></summary>
+        <form method="post" action="/Home/Announce" class="card-body stack">
+            @Html.AntiForgeryToken()
+            <label>Send to
+                <select name="audience" required>
+                    @foreach (var a in NotificationService.Audiences) { <option value="@a">@(a == "All" ? "Everyone" : a == "Owners" ? "Shop owners" : a)</option> }
+                </select>
+            </label>
+            <label>Message<textarea name="message" rows="3" minlength="5" maxlength="450" required placeholder="e.g. InstallEase will be down for maintenance on Sunday 10-11 pm.">@TempData["Draft"]</textarea><span class="hint">5 to 450 characters. It appears in each user's notifications.</span></label>
+            <div><button onclick="return confirm('Send this announcement now?')">@Ui.Icon("megaphone", 16) Send announcement</button></div>
+        </form>
+        @if (announcements?.Count > 0)
+        {
+            <div class="table-wrap">
+                <table>
+                    <thead><tr><th>Sent</th><th>To</th><th>Message</th><th class="num">Recipients</th></tr></thead>
+                    <tbody>@foreach (var a in announcements) { <tr><td class="small">@Ui.Ago(a["CreatedAt"])</td><td>@a["Audience"]</td><td style="white-space:normal">@a["Message"]</td><td class="num">@a["Recipients"]</td></tr> }</tbody>
+                </table>
+            </div>
+        }
+    </details>
+}
+
+<div class="card">
+    @if (rows.Count == 0)
+    {
+        <div class="empty">
+            <div class="icon-wrap">@Ui.Icon("bell", 24)</div>
+            <h3>@(unreadOnly ? "You're all caught up" : "No notifications yet")</h3>
+            <p>Updates about your requests and payments will appear here.</p>
+        </div>
+    }
+    else
+    {
+        <ul class="notes">
+            @foreach (var n in rows)
+            {
+                var msg = n["Message"].ToString()!;
+                var read = (bool)n["IsRead"];
+                var link = n["Link"].ToString();
+                <li class="@(read ? "" : "unread")">
+                    <span class="icon-wrap tone-@Tone(msg)">@Ui.Icon(Icon(msg), 18)</span>
+                    <div class="note-body">
+                        <p>@msg</p>
+                        <span class="muted small">@Ui.Ago(n["CreatedAt"])@(read ? "" : " · New")</span>
+                    </div>
+                    <div class="actions">
+                        @if (link != "") { <form method="post" action="/Home/OpenNotification/@n["Id"]">@Html.AntiForgeryToken()<button class="sm secondary">Open @Ui.Icon("arrow", 14)</button></form> }
+                        <form method="post" action="/Home/ReadNotification/@n["Id"]">@Html.AntiForgeryToken()<button class="sm ghost" title="@(read ? "Mark as unread" : "Mark as read")">@(read ? "Mark unread" : "Mark read")</button></form>
+                        <form method="post" action="/Home/DeleteNotification/@n["Id"]">@Html.AntiForgeryToken()<button class="sm ghost" title="Delete">@Ui.Icon("trash", 15)</button></form>
+                    </div>
+                </li>
+            }
+        </ul>
+    }
+</div>
+@if (pages > 1)
+{
+    <nav class="pager" aria-label="Pages">
+        @if (page > 1) { <a class="btn secondary sm" href="@Link(page - 1)">← Newer</a> }
+        <span class="muted small">Page @(page) of @pages</span>
+        @if (page < pages) { <a class="btn secondary sm" href="@Link(page + 1)">Older →</a> }
+    </nav>
+}

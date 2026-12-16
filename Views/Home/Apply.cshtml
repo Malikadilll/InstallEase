@@ -1,0 +1,142 @@
+@{
+    var p = (Dictionary<string, object>)ViewBag.Product;
+    var addresses = (List<Dictionary<string, object>>)ViewBag.Addresses;
+    var rules = (List<Dictionary<string, object>>)ViewBag.Rules;
+    ViewBag.Title = p["Name"].ToString();
+    var grade = p["Grade"].ToString();
+    var used = p["ConditionType"].ToString() == "Used";
+    var max = Ui.MaxMonths(grade);
+    var photos = (List<Dictionary<string, object>>)ViewBag.Photos;
+    var assessment = ViewBag.Assessment as Dictionary<string, object>;
+    var gradeText = grade switch { "A" => "Like new", "B" => "Light wear", "C" => "Visible wear", _ => "Damaged" };
+    var reviews = (List<Dictionary<string, object>>)ViewBag.Reviews;
+    var mine = ViewBag.MyReview as Dictionary<string, object>;
+    bool canReview = ViewBag.CanReview;
+    var pending = ViewBag.Pending as Dictionary<string, object>;
+    var avg = reviews.Count > 0 ? reviews.Average(r => Convert.ToDouble(r["Rating"])) : 0;
+    var myRating = mine == null ? 0 : Convert.ToInt32(mine["Rating"]);
+}
+<a class="back" href="/#catalog">@Ui.Icon("arrow", 16) Marketplace</a>
+<div class="apply">
+    <div class="card card-body">
+        <div class="art">@if (photos.Count > 0) { <img id="main-photo" src="@photos[0]["Path"]" alt="@p["Name"]"> } else { @Ui.Icon(Ui.CategoryIcon(p["Category"]), 80) }</div>
+        @if (photos.Count > 1)
+        {
+            <div class="thumbs">@foreach (var ph in photos) { <img src="@ph["Path"]" alt="" onclick="document.getElementById('main-photo').src=this.src"> }</div>
+        }
+        <span class="meta muted small">@Ui.Icon("store", 14) @p["Shop"] · @p["ShopAddress"]@if (p["ShopPhone"].ToString() != "") { <text> · @p["ShopPhone"]</text> }</span>
+        <h1 style="margin:8px 0">@p["Name"]</h1>
+        <a class="rating-line" href="#reviews">@if (reviews.Count > 0) { @Ui.Stars(avg) <strong>@avg.ToString("0.0")</strong> <span class="muted small">(@reviews.Count review@(reviews.Count == 1 ? "" : "s"))</span> } else { <span class="muted small">No reviews yet</span> }</a>
+        <p class="muted">@p["Description"]</p>
+        <div class="price" style="font-size:28px;font-weight:800;margin:14px 0">@Ui.Money(p["Price"])</div>
+        <div class="row">
+            <span class="pill">@p["Category"]</span>
+            <span class="pill">@(used ? "Used" : "New")</span>
+            @if (used) { <span class="row small" style="gap:6px">@Ui.GradeBadge(grade) @gradeText</span> }
+            <span class="pill">@p["Stock"] in stock</span>
+        </div>
+        @if (used && assessment != null && assessment["AiGrade"].ToString() != "")
+        {
+            <div class="ai-note">@Ui.Icon("shield", 16)<span>Condition checked from photos with AI assistance and confirmed by the shop.</span></div>
+        }
+        @if (grade is "C" or "D") { <p class="hint" style="margin-top:14px">@Ui.Icon("shield", 14) Grade @grade items can be paid over at most @max months@(grade == "D" ? " with at least 30% down" : "").</p> }
+    </div>
+
+    <form method="post" class="card card-body" id="plan">
+        @Html.AntiForgeryToken()
+        <h2>Choose your plan</h2>
+        <p class="muted small" style="margin-top:4px">Pay a down payment now and the rest in cash, monthly, at the shop.</p>
+        <div class="months" style="margin-top:14px">
+            @foreach (var m in new[] { 3, 6, 9, 12 })
+            {
+                <label><input type="radio" name="months" value="@m" checked="@(m == Math.Min(6, max))" disabled="@(m > max)"><span>@m<small>months</small></span></label>
+            }
+        </div>
+        <div class="summary" aria-live="polite">
+            <div><span>Down payment (<span id="dp"></span>%)</span><strong id="down"></strong></div>
+            <div><span>Markup (<span id="mk"></span>%)</span><strong id="markup"></strong></div>
+            <div class="total"><span>Total payable</span><strong id="total"></strong></div>
+            <div class="monthly"><span>Then each month</span><strong id="monthly"></strong></div>
+        </div>
+        @if (pending != null)
+        {
+            <div class="alert info" style="margin:0 0 14px">@Ui.Icon("clock", 18)<span>You already asked for this product (request #@pending["Id"]). <a href="/Home/Requests">See its status</a></span></div>
+        }
+        @if (addresses.Count == 0)
+        {
+            <div class="alert info" style="margin:0 0 14px">@Ui.Icon("pin", 18)<span>Add a delivery address first. <a href="/Home/Manage/Addresses">Add address</a></span></div>
+        }
+        else
+        {
+            <label>Delivery address
+                <select name="addressId" required>@foreach (var a in addresses) { <option value="@a["Id"]">@a["Address"]</option> }</select>
+            </label>
+            <p class="hint"><a href="/Home/Manage/Addresses">Manage addresses</a></p>
+        }
+        <button class="lg block" style="margin-top:16px" disabled="@(addresses.Count == 0 || pending != null)">Send request to shop</button>
+        <p class="hint" style="text-align:center">The shop reviews your request. Nothing is charged online.</p>
+    </form>
+</div>
+
+<section class="card" id="reviews" style="margin-top:20px">
+    <div class="card-head">@Ui.Icon("star", 18)<h2>Reviews</h2><span class="spacer"></span>@if (reviews.Count > 0) { @Ui.Stars(avg) <strong>@avg.ToString("0.0")</strong><span class="muted small">out of 5</span> }</div>
+    <div class="card-body stack">
+        @if (canReview)
+        {
+            <form method="post" action="/Home/SaveReview/@p["Id"]" class="review-form">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="returnUrl" value="/Home/Apply/@p["Id"]#reviews">
+                <strong>@(mine == null ? "You bought this. How is it?" : "Your review")</strong>
+                @if (mine != null && (bool)mine["Hidden"]) { <p class="hint" style="margin:0;color:#b45309">@Ui.Icon("alert", 14) An admin hid your review because it may break the rules. Edit it, or contact support.</p> }
+                <div class="star-pick" role="radiogroup" aria-label="Rating">
+                    @for (int k = 5; k >= 1; k--)
+                    {
+                        <input type="radio" id="star@(k)" name="rating" value="@k" checked="@(k == myRating)" required><label for="star@(k)" title="@k star@(k == 1 ? "" : "s")">@Ui.Icon("star", 26)</label>
+                    }
+                </div>
+                <textarea name="comment" rows="3" minlength="5" maxlength="500" required placeholder="What did you like or dislike? (5 to 500 characters)">@mine?["Comment"]</textarea>
+                <div class="row">
+                    <button>@Ui.Icon("check", 16) @(mine == null ? "Publish review" : "Update review")</button>
+                    @if (mine != null) { <button form="delete-review" class="secondary danger-text">Delete my review</button> }
+                </div>
+            </form>
+            @if (mine != null)
+            {
+                <form id="delete-review" method="post" action="/Home/DeleteReview/@mine["Id"]" onsubmit="return confirm('Delete your review?')">@Html.AntiForgeryToken()<input type="hidden" name="returnUrl" value="/Home/Apply/@p["Id"]#reviews"></form>
+            }
+        }
+        else
+        {
+            <p class="hint" style="margin:0">@Ui.Icon("shield", 14) Only customers who bought this product on InstallEase can review it.</p>
+        }
+        @if (reviews.Count == 0) { <p class="muted">No reviews yet.</p> }
+        @foreach (var r in reviews)
+        {
+            <article class="review">
+                <div class="row"><span class="avatar sm">@r["Name"].ToString()![..1]</span><strong>@r["Name"]</strong>@Ui.Stars(r["Rating"])<span class="spacer"></span><span class="muted small">@Ui.Ago(r["CreatedAt"])</span></div>
+                <p>@r["Comment"]</p>
+            </article>
+        }
+    </div>
+</section>
+
+@section Scripts {
+    <script>
+        // Same formula the server uses in InstallmentCalculator.Calculate (shop rule if any, else 20% down / 8% markup; grade D needs >= 30% down).
+        const price = @Ui.Value(p["Price"]), grade = '@grade', rules = @Json.Serialize(rules);
+        const fmt = v => 'PKR ' + Math.round(v).toLocaleString('en-US');
+        function update() {
+            const m = +document.querySelector('input[name=months]:checked').value;
+            const rule = rules.find(r => +r.Months === m);
+            const dp = Math.max(grade === 'D' ? 30 : 20, rule ? +rule.DownPercent : 20), mk = rule ? +rule.MarkupPercent : 8;
+            const down = Math.round(price * dp) / 100, total = Math.round(price * (100 + mk)) / 100;
+            document.getElementById('dp').textContent = dp; document.getElementById('mk').textContent = mk;
+            document.getElementById('down').textContent = fmt(down);
+            document.getElementById('markup').textContent = '+ ' + fmt(total - price);
+            document.getElementById('total').textContent = fmt(total);
+            document.getElementById('monthly').textContent = fmt((total - down) / m) + ' × ' + m;
+        }
+        document.querySelectorAll('input[name=months]').forEach(i => i.addEventListener('change', update));
+        update();
+    </script>
+}

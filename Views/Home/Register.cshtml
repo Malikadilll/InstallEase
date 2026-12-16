@@ -1,0 +1,50 @@
+@{
+    ViewBag.Title = "Create account";
+    var role = ViewBag.RoleChoice as string ?? "Customer";
+    var errs = ViewBag.Errors as Dictionary<string, string> ?? new();
+    string? Err(string k) => errs.TryGetValue(k, out var m) ? m : null;
+}
+<div class="card auth-wrap">
+    <aside class="auth-side">
+        <span class="eyebrow" style="color:#a5b4fc">Join InstallEase</span>
+        <h2>One account for buying on installments or selling from your shop.</h2>
+        <ul>
+            <li>@Ui.Icon("user", 18) <span><strong>Customers</strong> apply for plans and track every payment.</span></li>
+            <li>@Ui.Icon("store", 18) <span><strong>Shop owners</strong> list products, set plan rules and record cash.</span></li>
+        </ul>
+    </aside>
+    <section class="auth-form">
+        <div>
+            <h1>Create your account</h1>
+            <p class="muted" style="margin-top:6px">It takes less than a minute.</p>
+        </div>
+        @if (ViewBag.Error is string e) { <div class="alert error" style="margin:0">@Ui.Icon("alert", 18)<span>@e</span></div> }
+        <form method="post" class="stack">
+            @Html.AntiForgeryToken()
+            <label class="@(Err("name") != null ? "invalid" : null)">Full name<input name="name" value="@ViewBag.Name" autocomplete="name" required minlength="2" maxlength="120" pattern="[\p{L} .'\-]+" title="Letters, spaces, dots, hyphens and apostrophes">@if (Err("name") is string m1) { <span class="field-error">@m1</span> }</label>
+            <label class="@(Err("email") != null ? "invalid" : null)">Email<input type="email" name="email" value="@ViewBag.Email" autocomplete="email" required maxlength="200">@if (Err("email") is string m2) { <span class="field-error">@m2</span> }</label>
+            <label class="@(Err("phone") != null ? "invalid" : null)">Mobile number<input type="tel" name="phone" value="@ViewBag.Phone" autocomplete="tel" required maxlength="16" pattern="(\+92[ \-]?|0)3\d{2}[ \-]?\d{7}" title="A Pakistani mobile number, like 0300-1234567" placeholder="0300-1234567" inputmode="tel">@if (Err("phone") is string m6) { <span class="field-error">@m6</span> }</label>
+            <label class="@(Err("password") != null ? "invalid" : null)">Password<input type="password" name="password" id="pw" minlength="8" maxlength="100" autocomplete="new-password" required pattern="(?=.*[A-Za-z])(?=.*\d).{8,}" title="At least 8 characters with a letter and a number"><span class="hint">At least 8 characters, with a letter and a number.</span>@if (Err("password") is string m3) { <span class="field-error">@m3</span> }</label>
+            <label class="@(Err("confirm") != null ? "invalid" : null)">Confirm password<input type="password" name="confirm" id="pw2" autocomplete="new-password" required>@if (Err("confirm") is string m4) { <span class="field-error">@m4</span> }</label>
+            <div>
+                <label style="margin:0">I want to</label>
+                <div class="role-pick">
+                    <label><input type="radio" name="role" value="Customer" checked="@(role == "Customer")"><span>Buy on installments<small>Customer account</small></span></label>
+                    <label><input type="radio" name="role" value="Owner" checked="@(role == "Owner")"><span>Sell from my shop<small>Shop owner account</small></span></label>
+                </div>
+            </div>
+            @if (Err("role") is string m5) { <span class="field-error">@m5</span> }
+            <button class="lg block">Create account</button>
+        </form>
+        <p class="muted small">Already have an account? <a href="/Home/Login">Sign in</a></p>
+    </section>
+</div>
+
+@section Scripts {
+<script>
+    // Tell the browser when the two passwords differ, so it blocks the submit with a clear message.
+    const pw = document.getElementById('pw'), pw2 = document.getElementById('pw2');
+    const check = () => pw2.setCustomValidity(pw2.value && pw.value !== pw2.value ? "The passwords don't match." : '');
+    pw.addEventListener('input', check); pw2.addEventListener('input', check);
+</script>
+}

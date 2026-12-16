@@ -1,0 +1,113 @@
+# InstallEase condition-model pipeline configuration.
+#
+# Grades (the rubric shown in the labeling tool and used for proxy labels):
+#   A  Like new      - no visible defects.
+#   B  Light wear    - minor/light scratches, faded keys or touchpad, stains, sticker marks.
+#   C  Visible wear  - deep/hard scratches, dents, small cracks on the body; device intact.
+#   D  Damaged       - cracked screen, broken parts/bezel/hinge, missing keys or parts.
+
+rubric:
+  A: "Like new: no visible defects"
+  B: "Light wear: light scratches, faded keys/touchpad, stains, sticker marks"
+  C: "Visible wear: deep scratches, dents, small body cracks; device intact"
+  D: "Damaged: cracked screen, broken/missing parts, broken bezel or hinge"
+
+# Roboflow datasets to download (needs ROBOFLOW_API_KEY in your environment).
+# workspace/project come from the Universe URL: universe.roboflow.com/<workspace>/<project>
+# Set version to the latest version number shown on the dataset page.
+# format: "yolov8" for detection projects, "folder" for classification projects.
+roboflow:
+  - {workspace: scratchdetection,      project: laptop_scratch-8n68l,                 version: 6, format: yolov8}
+  - {workspace: hammad-arif-hamqk,     project: laptop-damages,                       version: 1, format: yolov8}
+  - {workspace: aanish-usman,          project: laptop-screen-damage-detection-v2,    version: 1, format: yolov8}
+  - {workspace: gharavi,               project: laptop-screen-defect-detection,       version: 1, format: yolov8}
+  - {workspace: likhitha-s-s-z0t7s,    project: mobile_defect,                        version: 1, format: folder}
+  - {workspace: test2-cedxe,           project: mobile-damage-diagnosis-14usw,        version: 1, format: yolov8}
+
+# Map dataset class names (lower-cased, spaces/underscores/hyphens ignored) to a severity grade.
+# Anything matched as "A" means the image shows an undamaged device (classification "good" class).
+# Unknown class names are reported by build_labels.py so you can add them here.
+class_map:
+  # D - major damage
+  broken: D
+  brokenparts: D
+  brokenpart: D
+  brokenbezel: D
+  brokenhinge: D
+  crack: D
+  cracked: D
+  crackedscreen: D
+  screencrack: D
+  screenbroken: D
+  brokenscreen: D
+  missingkey: D
+  missingkeys: D
+  missingkeyboard: D
+  missingpart: D
+  missingparts: D
+  damaged: D
+  shattered: D
+  # C - visible wear
+  dent: C
+  dents: C
+  hardscratch: C
+  deepscratch: C
+  minorcrack: C
+  minordent: C
+  spot: C
+  deadpixel: C
+  # B - light wear
+  scratch: B
+  scratches: B
+  minorscratch: B
+  lightscratch: B
+  discoloration: B
+  fadedkey: B
+  fadedkeys: B
+  fadedtouchpad: B
+  screenstain: B
+  stain: B
+  stickermark: B
+  sticker: B
+  smudge: B
+  # exact spellings used in your two Roboflow exports
+  bezelbroken: D
+  keyboardmissingkey: D
+  screenscrack: D
+  stickermarks: B
+  touchpadfaded: B
+  # A - undamaged
+  good: A
+  normal: A
+  nodamage: A
+  undamaged: A
+  clean: A
+
+# Proxy-label upgrades (improvement over "most severe box only"):
+proxy:
+  # Off by default so labels match the original report (grade = most severe defect)
+  # and the accuracy comparison stays fair. Set true to also use count/area.
+  upgrades: false
+  many_defects: 4          # >= this many B-level defects  -> C
+  area_upgrade_b: 0.15     # B defects covering >= 15% of the image -> C
+  area_upgrade_c: 0.30     # C defects covering >= 30% of the image -> D
+  # Detection images with no defects annotated are treated as A (as in the original report).
+  empty_is_a: true
+  # Allow those unverified A images in the test split. Without them the test has no A at all.
+  # Ignored once >= 200 human labels exist (the test is then human-labelled only).
+  empty_in_test: true
+
+split: {val: 0.15, test: 0.15, seed: 42}
+
+train:
+  arch: mobilenet_v3_large   # or efficientnet_b0 (better, ~2.5x slower on CPU)
+  img_size: 224
+  batch_size: 32
+  head_epochs: 3             # backbone frozen
+  finetune_epochs: 12        # whole network
+  lr_head: 0.003
+  lr_finetune: 0.0005
+  weight_decay: 0.0001
+  label_smoothing: 0.1
+  patience: 4                # early stop on validation macro-F1
+  workers: 4

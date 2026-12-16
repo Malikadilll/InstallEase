@@ -1,0 +1,135 @@
+@{
+    string module = ViewBag.Module;
+    string[] fields = ViewBag.Fields;
+    string[] show = ViewBag.Show;
+    var rows = (List<Dictionary<string, object>>)ViewBag.Rows;
+    var lookups = (Dictionary<string, List<Dictionary<string, object>>>)ViewBag.Lookups;
+    var info = Ui.Module(module);
+    ViewBag.Title = info.Title;
+    bool canDelete = ViewBag.CanDelete;
+    int total = ViewBag.Total, page = ViewBag.Page, pages = ViewBag.Pages;
+    var deleteLabel = module switch { "Users" or "Shops" or "Products" => "Deactivate", "SupportTickets" => "Close", _ => "Remove" };
+    var missingLookup = lookups.Where(l => l.Value.Count == 0).Select(l => Ui.Field(module, l.Key).Label).ToList();
+
+    var draft = ViewBag.Draft as Dictionary<string, string>;
+
+    async Task Input(string f, object? value, string? form)
+    {
+        var fi = Ui.Field(module, f);
+        string? Num(decimal? d) => d?.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        var v = Ui.Value(value);
+        var formAttr = form == null ? null : form;
+        if (fi.Type == "lookup")
+        {
+            var opts = lookups.TryGetValue(f, out var l) ? l : new();
+            <select name="@f" form="@formAttr" required>
+                @if (v == "") { <option value="" selected disabled>Choose…</option> }
+                @foreach (var o in opts) { <option value="@o["Id"]" selected="@(o["Id"].ToString() == v)">@o["Name"]</option> }
+                @if (v != "" && !opts.Any(o => o["Id"].ToString() == v)) { <option value="@v" selected>#@v</option> }
+            </select>
+        }
+        else if (fi.Type == "bool")
+        {
+            <select name="@f" form="@formAttr"><option value="True" selected="@(v == "True")">Yes</option><option value="False" selected="@(v != "True")">No</option></select>
+        }
+        else if (fi.Type == "select")
+        {
+            var opts = fi.Options!.ToList();
+            if (v != "" && !opts.Contains(v)) opts.Insert(0, v);
+            <select name="@f" form="@formAttr" required>@foreach (var o in opts) { <option selected="@(o == v)">@o</option> }</select>
+        }
+        else
+        {
+            var title = fi.PatternHint ?? (fi.Type == "number" && fi.Min != null ? $"{fi.Label}: {Num(fi.Min)} to {Num(fi.Max)}" : fi.MinLength != null ? $"{fi.Label}: {fi.MinLength} to {fi.MaxLength} characters" : null);
+            <input name="@f" form="@formAttr" value="@v" type="@fi.Type" step="@fi.Step" required="@fi.Required" aria-label="@fi.Label"
+                   min="@Num(fi.Min)" max="@Num(fi.Max)" minlength="@fi.MinLength" maxlength="@fi.MaxLength" pattern="@(fi.Pattern?.Trim('^', '$'))" title="@title"
+                   placeholder="@(form == null ? (fi.Pattern != null ? "12345-1234567-1" : fi.Required ? null : "Optional") : null)" inputmode="@(fi.Type == "number" ? "decimal" : null)">
+        }
+    }
+}
+<a class="back" href="/Home/Dashboard">@Ui.Icon("arrow", 16) Dashboard</a>
+<div class="page-head">
+    <span class="icon-wrap tone-indigo" style="width:48px;height:48px;border-radius:13px;display:grid;place-items:center">@Ui.Icon(info.Icon, 24)</span>
+    <div class="titles">
+        <h1>@info.Title</h1>
+        <p>@info.Description</p>
+    </div>
+    <span class="pill">@total record@(total == 1 ? "" : "s")</span>
+</div>
+
+@if (missingLookup.Count > 0 && ViewBag.CanCreate)
+{
+    <div class="alert info">@Ui.Icon("alert", 18)<span>You need at least one @string.Join(" and one ", missingLookup.Select(x => x.ToLower())) before adding records here.@(missingLookup.Contains("Shop") ? " Create one under Shops first." : "")</span></div>
+}
+
+@if (ViewBag.CanCreate)
+{
+    <details class="card" style="margin-bottom:20px" open="@(rows.Count == 0 || draft != null)">
+        <summary class="card-head" style="cursor:pointer;list-style:none">@Ui.Icon("plus", 18)<h2>Add new</h2><span class="spacer"></span><span class="muted small">Click to expand</span></summary>
+        <form method="post" action="/Home/Save" class="card-body">
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="module" value="@module">
+            <div class="form-grid">
+                @foreach (var f in fields)
+                {
+                    var fi = Ui.Field(module, f);
+                    <label>@fi.Label@(fi.Required ? "" : " (optional)") @{ await Input(f, draft != null && draft.TryGetValue(f, out var dv) ? dv : null, null); }@if (fi.Hint != null) { <span class="hint">@fi.Hint</span> }</label>
+                }
+            </div>
+            <div class="form-actions"><button>@Ui.Icon("check", 18) Save</button></div>
+        </form>
+    </details>
+}
+
+<div class="card">
+    @if (rows.Count == 0)
+    {
+        <div class="empty">
+            <div class="icon-wrap">@Ui.Icon(info.Icon, 24)</div>
+            <h3>Nothing here yet</h3>
+            <p>@(ViewBag.CanCreate ? "Use “Add new” above to create the first record." : "Records will appear here when there are some.")</p>
+        </div>
+    }
+    else
+    {
+        <div class="table-wrap">
+            <table>
+                <thead><tr><th>#</th>@foreach (var f in show) { <th>@f</th> }@foreach (var f in fields) { <th>@Ui.Field(module, f).Label</th> }<th></th></tr></thead>
+                <tbody>
+                    @foreach (var r in rows)
+                    {
+                        var formId = "row-" + r["Id"];
+                        <tr>
+                            <td class="id">@r["Id"]</td>
+                            @foreach (var f in show) { <td>@r[f]</td> }
+                            @foreach (var f in fields) { <td>@{ await Input(f, r[f], formId); }</td> }
+                            <td class="actions">
+                                @if (module == "Products" && User.IsInRole("Owner")) { <a class="btn sm" href="/Home/Condition/@r["Id"]" title="Upload photos and get an AI condition grade">@Ui.Icon("shield", 14) Photos & AI grade</a> }
+                                <form id="@formId" method="post" action="/Home/Save">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="module" value="@module"><input type="hidden" name="id" value="@r["Id"]">
+                                    <button class="sm secondary">Save</button>
+                                </form>
+                                @if (canDelete) {
+                                <form method="post" action="/Home/Delete" onsubmit="return confirm('@deleteLabel record #@r["Id"]?')">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="module" value="@module"><input type="hidden" name="id" value="@r["Id"]">
+                                    <button class="sm danger">@deleteLabel</button>
+                                </form>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>
+@if (pages > 1)
+{
+    <nav class="pager" aria-label="Pages">
+        @if (page > 1) { <a class="btn secondary sm" href="/Home/Manage/@module?page=@(page - 1)">← Previous</a> }
+        <span class="muted small">Page @(page) of @pages · @total records</span>
+        @if (page < pages) { <a class="btn secondary sm" href="/Home/Manage/@module?page=@(page + 1)">Next →</a> }
+    </nav>
+}

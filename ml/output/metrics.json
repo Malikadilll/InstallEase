@@ -1,0 +1,68 @@
+{
+  "label_source": "see build_labels.py (proxy defect grades + any human labels)",
+  "arch": "mobilenet_v3_large",
+  "quick_run": false,
+  "test_images": 614,
+  "test_accuracy": 0.6400651465798045,
+  "test_macro_f1": 0.6263227023767878,
+  "val_macro_f1": 0.6489920392319287,
+  "prior_correction_alpha": 0.0,
+  "confusion_matrix": [
+    [
+      55,
+      12,
+      12,
+      12
+    ],
+    [
+      24,
+      84,
+      43,
+      36
+    ],
+    [
+      6,
+      14,
+      96,
+      9
+    ],
+    [
+      10,
+      20,
+      23,
+      158
+    ]
+  ],
+  "per_class": {
+    "A": {
+      "precision": 0.5789473684210527,
+      "recall": 0.6043956043956044,
+      "f1": 0.5913978494623656,
+      "support": 91
+    },
+    "B": {
+      "precision": 0.6461538461538462,
+      "recall": 0.44919786096256686,
+      "f1": 0.5299684542586751,
+      "support": 187
+    },
+    "C": {
+      "precision": 0.5517241379310345,
+      "recall": 0.768,
+      "f1": 0.6421404682274248,
+      "support": 125
+    },
+    "D": {
+      "precision": 0.7348837209302326,
+      "recall": 0.7488151658767772,
+      "f1": 0.7417840375586854,
+      "support": 211
+    }
+  },
+  "test_from_human_labels_only": false,
+  "baseline": {
+    "accuracy": 0.6324,
+    "macro_f1": 0.6107
+  },
+  "onnx_max_abs_diff_vs_torch": 3.0994415283203125e-06
+}

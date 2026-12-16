@@ -1,0 +1,73 @@
+@{
+    ViewBag.Title = "Reviews";
+    var rows = (List<Dictionary<string, object>>)ViewBag.Rows;
+    var toReview = (List<Dictionary<string, object>>)ViewBag.ToReview;
+    var isAdmin = User.IsInRole("Admin"); var isOwner = User.IsInRole("Owner"); var isCustomer = User.IsInRole("Customer");
+    var visible = rows.Where(r => !(bool)r["Hidden"]).ToList();
+}
+<a class="back" href="/Home/Dashboard">@Ui.Icon("arrow", 16) Dashboard</a>
+<div class="page-head">
+    <span class="icon-wrap tone-amber" style="width:48px;height:48px;border-radius:13px;display:grid;place-items:center">@Ui.Icon("star", 24)</span>
+    <div class="titles">
+        <h1>Reviews</h1>
+        <p>@(isAdmin ? "Every product review. Hide or delete inappropriate ones." : isOwner ? "What customers say about your products." : "Your reviews of products you bought.")</p>
+    </div>
+    @if (visible.Count > 0) { <span class="row">@Ui.Stars(visible.Average(r => Convert.ToDouble(r["Rating"]))) <strong>@visible.Average(r => Convert.ToDouble(r["Rating"])).ToString("0.0")</strong> <span class="muted small">from @visible.Count</span></span> }
+</div>
+
+@if (isCustomer && toReview.Count > 0)
+{
+    <div class="card card-body" style="margin-bottom:20px">
+        <h2 style="margin-bottom:10px">Waiting for your review</h2>
+        <div class="stack">
+            @foreach (var p in toReview)
+            {
+                <div class="row"><span>@Ui.Icon("box", 16)</span><strong>@p["Name"]</strong><span class="muted small">@p["Shop"]</span><span class="spacer"></span><a class="btn sm" href="/Home/Apply/@p["Id"]#reviews">@Ui.Icon("star", 14) Write a review</a></div>
+            }
+        </div>
+    </div>
+}
+
+<div class="card">
+    @if (rows.Count == 0)
+    {
+        <div class="empty">
+            <div class="icon-wrap">@Ui.Icon("star", 24)</div>
+            <h3>No reviews yet</h3>
+            <p>@(isCustomer ? "After you buy something, you can review it from its product page." : "Reviews appear here when customers rate products.")</p>
+        </div>
+    }
+    else
+    {
+        <div class="table-wrap">
+            <table>
+                <thead><tr><th>Product</th>@if (!isCustomer) { <th>Customer</th> }<th>Rating</th><th>Comment</th><th>Date</th>@if (isAdmin) { <th>Status</th> }<th></th></tr></thead>
+                <tbody>
+                    @foreach (var r in rows)
+                    {
+                        var hidden = (bool)r["Hidden"];
+                        <tr class="@(hidden ? "muted-row" : null)">
+                            <td><strong>@r["Product"]</strong><br><span class="muted small">@r["Shop"]</span></td>
+                            @if (!isCustomer) { <td>@r["Customer"]</td> }
+                            <td>@Ui.Stars(r["Rating"])</td>
+                            <td style="max-width:380px;white-space:normal">@r["Comment"]</td>
+                            <td class="small">@Ui.Date(r["CreatedAt"])</td>
+                            @if (isAdmin) { <td>@Ui.Badge(hidden ? "Hidden" : "Visible")</td> }
+                            <td class="actions">
+                                @if (isCustomer) { <a class="btn sm secondary" href="/Home/Apply/@r["ProductId"]#reviews">Edit</a> }
+                                @if (isAdmin)
+                                {
+                                    <form method="post" action="/Home/HideReview/@r["Id"]">@Html.AntiForgeryToken()<button class="sm secondary">@(hidden ? "Show" : "Hide")</button></form>
+                                }
+                                @if (!isOwner)
+                                {
+                                    <form method="post" action="/Home/DeleteReview/@r["Id"]" onsubmit="return confirm('Delete this review? This can\'t be undone.')">@Html.AntiForgeryToken()<input type="hidden" name="returnUrl" value="/Home/Reviews"><button class="sm danger">Delete</button></form>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>

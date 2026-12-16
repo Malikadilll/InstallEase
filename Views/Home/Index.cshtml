@@ -1,0 +1,119 @@
+@{
+    var products = (List<Dictionary<string, object>>)ViewBag.Products;
+    string q = ViewBag.Query ?? "";
+    var f = (CatalogController.Filter)ViewBag.Filter;
+    var cats = (List<Dictionary<string, object>>)ViewBag.Categories;
+    var shops = (List<Dictionary<string, object>>)ViewBag.Shops;
+    int total = ViewBag.Total, page = ViewBag.Page, pages = ViewBag.Pages;
+    var filterNotes = (List<string>)ViewBag.FilterNotes;
+    bool filtered = q != "" || f.Cat != null || f.Shop != null || f.Cond != null || f.Min != null || f.Max != null;
+    string Url(int pg) => "/?" + string.Join("&", new (string, object?)[] { ("q", q == "" ? null : q), ("cat", f.Cat), ("shop", f.Shop), ("cond", f.Cond), ("min", f.Min), ("max", f.Max), ("sort", f.Sort == "new" ? null : f.Sort), ("page", pg == 1 ? null : pg) }
+        .Where(x => x.Item2 != null).Select(x => x.Item1 + "=" + Uri.EscapeDataString(Convert.ToString(x.Item2, System.Globalization.CultureInfo.InvariantCulture)!))) + "#catalog";
+    // Estimate with the default plan rules (20% down, 30% for grade D, 8% markup); the shop's own rules may differ.
+    decimal Monthly(Dictionary<string, object> p)
+    {
+        var price = (decimal)p["Price"]; var g = p["Grade"].ToString(); var m = Ui.MaxMonths(g);
+        return Math.Round((price * 1.08m - price * (g == "D" ? .30m : .20m)) / m);
+    }
+}
+<section class="hero">
+    <div>
+        <span class="eyebrow">Buy now · Pay in installments</span>
+        <h1>Take it home today. Pay at your pace.</h1>
+        <p>Laptops, phones and appliances from verified local shops, on cash installment plans from 3 to 12 months.</p>
+        <div class="row">
+            <a class="btn lg" href="#catalog">Browse products @Ui.Icon("arrow", 18)</a>
+            @if (User.Identity?.IsAuthenticated != true) { <a class="btn lg secondary" href="/Home/Register">Create free account</a> }
+        </div>
+    </div>
+    <div class="plan-mock" aria-hidden="true">
+        <div class="row"><span class="pill">Laptop · 6 months</span><span class="spacer"></span>@Ui.Badge("On track", "green")</div>
+        <p class="muted small" style="margin-top:14px">Next payment</p>
+        <div class="big">PKR 29,160</div>
+        <div class="bar"><span></span></div>
+        <p class="muted small">3 of 7 payments made</p>
+        <ul>
+            <li><span>Down payment</span><strong>Paid</strong></li>
+            <li><span>Month 1 · cash at shop</span><strong>Paid</strong></li>
+            <li><span>Month 2 · cash at shop</span><strong>Due 15 Feb</strong></li>
+        </ul>
+    </div>
+</section>
+
+<div class="steps">
+    <div class="card step"><span class="num">1</span><div><h3>Choose a product</h3><p>Pick an item and a plan length that fits your budget.</p></div></div>
+    <div class="card step"><span class="num">2</span><div><h3>Shop approves</h3><p>The shop reviews your request and sets up your schedule.</p></div></div>
+    <div class="card step"><span class="num">3</span><div><h3>Pay in cash monthly</h3><p>Each payment gets a receipt you confirm in the app.</p></div></div>
+</div>
+
+<div class="page-head" id="catalog">
+    <div class="titles">
+        <h1>Discover products</h1>
+        <p>@total item@(total == 1 ? "" : "s") available@(q != "" ? $" for “{q}”" : "")@(pages > 1 ? $" · page {page} of {pages}" : "")</p>
+    </div>
+</div>
+<form method="get" class="card filters" action="/#catalog">
+    <div class="field search-field">@Ui.Icon("search", 18)<input name="q" value="@q" maxlength="100" placeholder="Search laptops, phones…" aria-label="Search products"></div>
+    <select name="cat" aria-label="Category"><option value="">All categories</option>@foreach (var c in cats) { <option value="@c["Id"]" selected="@(f.Cat != null && f.Cat == (int)c["Id"])">@c["Name"]</option> }</select>
+    <select name="shop" aria-label="Shop"><option value="">All shops</option>@foreach (var sh in shops) { <option value="@sh["Id"]" selected="@(f.Shop != null && f.Shop == (int)sh["Id"])">@sh["Name"]</option> }</select>
+    <select name="cond" aria-label="Condition"><option value="">New & used</option><option selected="@(f.Cond == "New")">New</option><option selected="@(f.Cond == "Used")">Used</option></select>
+    <input name="min" type="number" min="0" step="1" inputmode="numeric" value="@Ui.Value(f.Min)" placeholder="Min PKR" aria-label="Minimum price">
+    <input name="max" type="number" min="0" step="1" inputmode="numeric" value="@Ui.Value(f.Max)" placeholder="Max PKR" aria-label="Maximum price">
+    <select name="sort" aria-label="Sort by">@foreach (var kv in CatalogController.Sorts) { <option value="@kv.Key" selected="@(f.Sort == kv.Key)">@kv.Value</option> }</select>
+    <button>@Ui.Icon("filter", 16) Apply</button>
+    @if (filtered) { <a class="btn ghost" href="/#catalog">@Ui.Icon("x", 16) Clear</a> }
+</form>
+@foreach (var n in filterNotes) { <div class="alert info">@Ui.Icon("alert", 18)<span>@n</span></div> }
+
+@if (products.Count == 0)
+{
+    <div class="card empty">
+        <div class="icon-wrap">@Ui.Icon("search", 24)</div>
+        <h3>No products found</h3>
+        <p>@(filtered ? "Nothing matches these filters. Try fewer filters or a different search." : "Shops haven't listed any products yet.")</p>
+        @if (filtered) { <p style="margin-top:14px"><a class="btn secondary" href="/#catalog">Clear filters</a></p> }
+    </div>
+}
+else
+{
+    <div class="grid grid-3">
+        @foreach (var p in products)
+        {
+            <article class="card product">
+                <div class="art">
+                    <span class="pill">@(p["ConditionType"].ToString() == "Used" ? "Used" : "New")</span>
+                    @if (p["ConditionType"].ToString() == "Used") { @Ui.GradeBadge(p["Grade"].ToString()) }
+                    @if (p["Photo"].ToString() is { Length: > 0 } photo) { <img src="@photo" alt="@p["Name"]" loading="lazy"> }
+                    else { @Ui.Icon(Ui.CategoryIcon(p["Category"]), 56) }
+                </div>
+                <div class="body">
+                    <span class="meta">@Ui.Icon("store", 14) @p["Shop"] · @p["Category"]</span>
+                    <h2>@p["Name"]</h2>
+                    @if (Convert.ToInt32(p["Reviews"]) > 0) { <span class="rating-line small">@Ui.Stars(p["Rating"], 13) <span class="muted">(@p["Reviews"])</span></span> }
+                    <p class="desc">@p["Description"]</p>
+                    <div class="price">@Ui.Money(p["Price"])</div>
+                    <span class="monthly">or about @Ui.Money(Monthly(p))/month over @Ui.MaxMonths(p["Grade"].ToString()) months</span>
+                    @if (User.Identity?.IsAuthenticated == true && !User.IsInRole("Customer"))
+                    {
+                        <span class="btn block secondary" style="cursor:default" title="Sign in with a customer account to apply">Customers can apply</span>
+                    }
+                    else
+                    {
+                        <a class="btn block" href="/Home/Apply/@p["Id"]">See installment plans</a>
+                    }
+                </div>
+            </article>
+        }
+    </div>
+}
+@if (pages > 1)
+{
+    <nav class="pager" aria-label="Pages">
+        @if (page > 1) { <a class="btn secondary sm" href="@Url(page - 1)">← Previous</a> }
+        @for (int i = Math.Max(1, page - 2); i <= Math.Min(pages, page + 2); i++)
+        {
+            if (i == page) { <span class="btn sm current" aria-current="page">@i</span> } else { <a class="btn ghost sm" href="@Url(i)">@i</a> }
+        }
+        @if (page < pages) { <a class="btn secondary sm" href="@Url(page + 1)">Next →</a> }
+    </nav>
+}

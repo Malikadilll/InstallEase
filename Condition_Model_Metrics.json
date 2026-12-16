@@ -1,0 +1,77 @@
+{
+  "label_source": "proxy defects-to-grade mapping; not human-verified condition grades",
+  "test_accuracy": 0.6323529411764706,
+  "test_macro_f1": 0.6106523559195647,
+  "classes": [
+    "A",
+    "B",
+    "C",
+    "D"
+  ],
+  "confusion_matrix": [
+    [
+      45,
+      15,
+      16,
+      14
+    ],
+    [
+      21,
+      93,
+      32,
+      24
+    ],
+    [
+      6,
+      14,
+      93,
+      18
+    ],
+    [
+      15,
+      27,
+      23,
+      156
+    ]
+  ],
+  "per_class": {
+    "A": {
+      "precision": 0.5172413793103449,
+      "recall": 0.5,
+      "f1-score": 0.5084745762711865,
+      "support": 90.0
+    },
+    "B": {
+      "precision": 0.6241610738255033,
+      "recall": 0.5470588235294118,
+      "f1-score": 0.5830721003134798,
+      "support": 170.0
+    },
+    "C": {
+      "precision": 0.5670731707317073,
+      "recall": 0.7099236641221374,
+      "f1-score": 0.630508474576271,
+      "support": 131.0
+    },
+    "D": {
+      "precision": 0.7358490566037735,
+      "recall": 0.7058823529411765,
+      "f1-score": 0.7205542725173211,
+      "support": 221.0
+    }
+  },
+  "test_images": 612,
+  "device": "cpu",
+  "feature_extraction": "ImageNet MobileNetV2 frozen; four-class head trained on cached features",
+  "prior_correction_alpha": 0.5,
+  "validation_raw_accuracy": 0.6166394779771615,
+  "validation_calibrated_accuracy": 0.6296900489396411,
+  "validation_calibrated_macro_f1": 0.6036738488572859,
+  "train_class_priors": [
+    0.13724113724113723,
+    0.29519129519129517,
+    0.20814320814320814,
+    0.3594243594243594
+  ],
+  "onnx_check": "passed"
+}

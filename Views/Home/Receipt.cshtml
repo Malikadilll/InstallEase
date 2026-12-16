@@ -1,0 +1,44 @@
+@{
+    var c = (Dictionary<string, object>)ViewBag.Receipt;
+    var number = c["Receipt"].ToString()!.ToUpper();
+    var n = Convert.ToInt32(c["Number"]);
+    var status = c["Status"].ToString();
+    decimal total = (decimal)c["Total"], paid = (decimal)c["PaidToDate"];
+    ViewBag.Title = "Receipt " + number[..8];
+}
+<div class="no-print row" style="margin-bottom:16px">
+    <a class="back" style="margin:0" href="/Home/Payments">@Ui.Icon("arrow", 16) Payments</a>
+    <span class="spacer"></span>
+    <button onclick="window.print()">@Ui.Icon("printer", 16) Print / save as PDF</button>
+</div>
+<article class="card receipt">
+    <header>
+        <div class="brand"><span class="brand-mark">IE</span><span>Install<b>Ease</b></span></div>
+        <div style="text-align:right">
+            <h1>Cash receipt</h1>
+            <code>@number[..8]</code>
+            <div class="muted small">@(((DateTime)c["CreatedAt"]).ToString("dd MMM yyyy, HH:mm")) UTC</div>
+        </div>
+    </header>
+    @if (status != "Confirmed")
+    {
+        <div class="alert @(status == "Void" ? "error" : "info")" style="margin:0 0 16px">@Ui.Icon("alert", 18)<span>@(status == "Void" ? "This receipt was voided and is not valid." : status == "Disputed" ? "The customer disputed this receipt." : "Waiting for the customer to confirm this payment.")</span></div>
+    }
+    <div class="receipt-parties">
+        <div><span class="muted small">Received by</span><strong>@c["Shop"]</strong><span>@c["ShopAddress"]</span>@if (c["ShopPhone"].ToString() != "") { <span>@c["ShopPhone"]</span> }</div>
+        <div><span class="muted small">Paid by</span><strong>@c["Customer"]</strong><span>@c["CustomerEmail"]</span>@if (c["CustomerPhone"].ToString() != "") { <span>@c["CustomerPhone"]</span> }</div>
+    </div>
+    <table>
+        <thead><tr><th>Description</th><th>Due date</th><th class="num">Amount</th></tr></thead>
+        <tbody>
+            <tr><td>@c["Product"] — @(n == 0 ? "down payment" : $"installment {n} of {c["Months"]}")<br><span class="muted small">Order #@c["OrderId"]</span></td><td>@Ui.Date(c["DueDate"])</td><td class="num"><strong>@Ui.Money(c["Amount"])</strong></td></tr>
+        </tbody>
+    </table>
+    <div class="summary">
+        <div><span>Status</span>@Ui.Badge(status)</div>
+        <div><span>Total payable for this order</span><strong>@Ui.Money(total)</strong></div>
+        <div><span>Paid to date (confirmed)</span><strong>@Ui.Money(paid)</strong></div>
+        <div class="total"><span>Remaining balance</span><strong>@Ui.Money(Math.Max(0, total - paid))</strong></div>
+    </div>
+    <p class="muted small" style="margin-top:16px">Full receipt reference: <code>@number</code>. Cash payment recorded by the shop and confirmed by the customer in the InstallEase app.</p>
+</article>

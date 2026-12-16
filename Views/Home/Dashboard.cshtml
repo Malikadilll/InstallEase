@@ -1,0 +1,92 @@
+@{
+    ViewBag.Title = "Dashboard";
+    string role = ViewBag.Role;
+    var first = (User.Identity?.Name ?? "").Split(' ')[0];
+    var intro = role switch
+    {
+        "Customer" => "Track your installment requests and upcoming payments.",
+        "Owner" => "Review requests, manage your products and record cash payments.",
+        _ => "Oversee shops, users and payments across InstallEase.",
+    };
+}
+<div class="page-head">
+    <div class="titles">
+        <span class="eyebrow">@(role == "Owner" ? "Shop owner" : role) workspace</span>
+        <h1 style="margin-top:6px">Welcome back, @first</h1>
+        <p>@intro</p>
+    </div>
+    @if (role == "Customer") { <a class="btn" href="/">@Ui.Icon("search", 18) Browse products</a> }
+    @if (role == "Owner") { <a class="btn" href="/Home/Manage/Products">@Ui.Icon("plus", 18) Add product</a> }
+</div>
+
+<div class="grid grid-4">
+    @foreach (var s in ViewBag.Stats)
+    {
+        <a class="card stat" href="@s.Link">
+            <span class="icon-wrap tone-@s.Tone">@Ui.Icon(s.Icon, 22)</span>
+            <span><span class="value">@s.Value</span><span class="label">@s.Label</span></span>
+        </a>
+    }
+</div>
+
+<div class="section-title"><h2>Your workspace</h2></div>
+<div class="grid grid-3">
+    <a class="card module" href="/Home/Requests">
+        <span class="icon-wrap">@Ui.Icon("file", 20)</span>
+        <h3>Installment requests</h3>
+        <p>@(role == "Owner" ? "Approve or reject customers' plan requests." : role == "Admin" ? "Every installment request on the platform." : "Requests you've sent and their status.")</p>
+        <span class="go">Open @Ui.Icon("arrow", 16)</span>
+    </a>
+    <a class="card module" href="/Home/Payments">
+        <span class="icon-wrap">@Ui.Icon("wallet", 20)</span>
+        <h3>Schedules & cash</h3>
+        <p>@(role == "Owner" ? "Record cash received against each installment." : role == "Admin" ? "Payment schedules and cash receipts; void mistakes." : "Your payment schedule and cash receipts to confirm.")</p>
+        <span class="go">Open @Ui.Icon("arrow", 16)</span>
+    </a>
+    @if (role == "Owner")
+    {
+        <a class="card module" href="/Home/Manage/Products" style="border-color:#c7d2fe">
+            <span class="icon-wrap">@Ui.Icon("shield", 20)</span>
+            <h3>AI condition check <span class="badge indigo">AI</span></h3>
+            <p>Upload photos of a used item and the AI suggests a grade from A (like new) to D (damaged). Open a product and choose “Photos & AI grade”.</p>
+            <span class="go">Choose a product @Ui.Icon("arrow", 16)</span>
+        </a>
+    }
+    <a class="card module" href="/Home/Notifications">
+        <span class="icon-wrap">@Ui.Icon("bell", 20)</span>
+        <h3>Notifications @if (ViewBag.Unread > 0) { <span class="badge red">@ViewBag.Unread new</span> }</h3>
+        <p>@(role == "Admin" ? "Your alerts, and announcements to all users." : "Request decisions, payment updates, reminders and overdue alerts.")</p>
+        <span class="go">Open @Ui.Icon("arrow", 16)</span>
+    </a>
+    <a class="card module" href="/Home/Reviews">
+        <span class="icon-wrap">@Ui.Icon("star", 20)</span>
+        <h3>Reviews</h3>
+        <p>@(role == "Owner" ? "What customers say about your products." : role == "Admin" ? "Moderate reviews: hide or delete inappropriate ones." : "Rate the products you bought.")</p>
+        <span class="go">Open @Ui.Icon("arrow", 16)</span>
+    </a>
+    @if (role != "Customer")
+    {
+        <a class="card module" href="/Home/Reports">
+            <span class="icon-wrap">@Ui.Icon("chart", 20)</span>
+            <h3>Reports</h3>
+            <p>Date-wise and shop-wise sales, cash collected, top products and overdue installments. Download as CSV.</p>
+            <span class="go">Open @Ui.Icon("arrow", 16)</span>
+        </a>
+    }
+    <a class="card module" href="/Home/Manage/Account">
+        <span class="icon-wrap">@Ui.Icon("user", 20)</span>
+        <h3>My account</h3>
+        <p>Your name and mobile number.</p>
+        <span class="go">Edit @Ui.Icon("arrow", 16)</span>
+    </a>
+    @foreach (string m in ViewBag.Modules)
+    {
+        var info = Ui.Module(m);
+        <a class="card module" href="/Home/Manage/@m">
+            <span class="icon-wrap">@Ui.Icon(info.Icon, 20)</span>
+            <h3>@info.Title</h3>
+            <p>@info.Description</p>
+            <span class="go">Manage @Ui.Icon("arrow", 16)</span>
+        </a>
+    }
+</div>
