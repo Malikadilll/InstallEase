@@ -46,6 +46,19 @@ TABLES = ["Users", "Categories", "PricingRules", "Shops", "Products", "Installme
           "Addresses", "SupportTickets", "InstallmentRequests", "Orders", "InstallmentSchedules", "CashCollections", "ProductImages"]
 
 
+def set_aside(table, where, cols):
+    """Temporarily remove an existing row (e.g. a seeded demo plan) so the 'add' test can run; returns a function that puts it back unchanged."""
+    rows = sql(f"SELECT CONCAT_WS(N'|',{','.join('ISNULL(CONVERT(nvarchar(400),' + c + '),N\'NULL\')' for c in ['Id'] + cols)}) FROM {table} WHERE {where}")
+    if not rows:
+        return lambda: None
+    vals = rows[0].split("|")
+    sql(f"DELETE FROM {table} WHERE {where}")
+    def restore():
+        literal = ",".join("NULL" if v == "NULL" else "N'" + v.replace("'", "''") + "'" for v in vals)
+        sql(f"SET IDENTITY_INSERT {table} ON; INSERT {table}(Id,{','.join(cols)}) VALUES({literal}); SET IDENTITY_INSERT {table} OFF")
+    return restore
+
+
 def snapshot():
     # Row count plus a checksum of every table, so any change (insert, update, delete) is noticed.
     return sql(";".join(f"SELECT '{t}',COUNT(*),CHECKSUM_AGG(BINARY_CHECKSUM(*)) FROM {t}" for t in TABLES))
@@ -179,12 +192,14 @@ I = M + "InstallmentRules"
 bad(ow, "Plan: 7 months", S, dict(ir, Months="7"), I, "one of: 3, 6, 9, 12")
 bad(ow, "Plan: 95% down", S, dict(ir, DownPercent="95"), I, "at most 90")
 bad(ow, "Plan: markup -1", S, dict(ir, MarkupPercent="-1"), I, "at least 0")
+put_back_rule = set_aside("InstallmentRules", "ShopId=1 AND Months=6", ["ShopId", "Months", "DownPercent", "MarkupPercent"])
 before = snapshot()
 expect("Plan: valid plan added", ow.post(S, ir, I), 200, "Record added", unchanged=False)
 bad(ow, "Plan: same months twice", S, ir, I, "already has a 6-month plan")
 pid = sql("SELECT MAX(Id) FROM InstallmentRules")[0]
 expect("Plan: test plan removed", ow.post("/Home/Delete", {"module": "InstallmentRules", "id": pid}, I), 200, "Record removed", unchanged=False)
 expect("Plan: database back as before", (200, ""), 200, None, True, before)
+put_back_rule()
 bad(ow, "Owner: edit admin's category (not allowed)", S, {"module": "Categories", "Name": "X"}, "/Home/Dashboard", None, 400)
 bad(ow, "Owner: shop name duplicate", S, {"module": "Shops", "Name": "Metro Electronics", "Address": "Lahore Mall Road", "Latitude": "", "Longitude": ""}, M + "Shops", "already have a shop")
 bad(ow, "Owner: assessment for unknown product", S, {"module": "ConditionAssessments", "ProductId": 999, "Grade": "A", "Reason": ""}, M + "ConditionAssessments", "one of your products")
@@ -212,6 +227,7 @@ CP = M + "CustomerProfiles"
 bad(cu, "Profile: CNIC 123", S, dict(cp, CNIC="123"), CP, "12345-1234567-1")
 bad(cu, "Profile: CNIC without dashes", S, dict(cp, CNIC="3520212345671"), CP, "12345-1234567-1")
 bad(cu, "Profile: income negative", S, dict(cp, Income="-5"), CP, "at least 0")
+put_back_profile = set_aside("CustomerProfiles", "UserId=3", ["UserId", "CNIC", "Occupation", "Income"])
 before = snapshot()
 expect("Profile: valid profile added", cu.post(S, cp, CP), 200, "Record added", unchanged=False)
 bad(cu, "Profile: second profile", S, cp, CP, "already have a profile")
@@ -221,6 +237,7 @@ if "Add new" in cu.get(CP)[1]:
 prof = sql("SELECT Id FROM CustomerProfiles WHERE UserId=3")[0]
 expect("Profile: test profile removed", cu.post("/Home/Delete", {"module": "CustomerProfiles", "id": prof}, CP), 200, "Record removed", unchanged=False)
 expect("Profile: database back as before", (200, ""), 200, None, True, before)
+put_back_profile()
 A = M + "Addresses"
 bad(cu, "Address: empty", S, {"module": "Addresses", "Address": "", "Latitude": "", "Longitude": ""}, A, "Address is required")
 bad(cu, "Address: 2 characters", S, {"module": "Addresses", "Address": "ab", "Latitude": "", "Longitude": ""}, A, "at least 5")

@@ -27,3 +27,20 @@ The Python tests default to http://localhost:5182; pass another address as the f
 ## Demo notes
 - Forgot password: there is no email server in this prototype, so in Development the reset link is shown on screen.
 - Payments are cash, recorded by the shop and confirmed by the customer (Stripe was left out of scope).
+
+## Demo data
+On first start the app fills the database with a realistic marketplace (`Data/DemoData.cs`): 4 laptop shops in Rawalpindi, Lahore,
+Karachi and Islamabad plus one waiting for admin approval in Peshawar, 33 new and used laptops with photos and condition checks,
+customers with plans at every stage (paid off, on time, overdue, awaiting delivery, pending, rejected, cancelled), receipts and reviews.
+It runs once; set `"DemoData": false` in appsettings.json to start empty. Every account's password is `Demo@12345`:
+
+| Role | Email | Notes |
+|---|---|---|
+| Admin | admin@demo.local | approves shops, sees everything |
+| Owner | owner@demo.local | Imran Qureshi, Metro Electronics (Rawalpindi): has a pending request and an overdue customer |
+| Owner | bilal.owner@demo.local, sana.owner@demo.local, usman.owner@demo.local | Laptop Hub (Lahore), TechZone (Karachi), Capital Laptops (Islamabad) |
+| Owner | hamza.owner@demo.local | Smart Choice Electronics (Peshawar), shop still pending approval |
+| Customer | customer@demo.local | Ali Hassan: a down-payment receipt to confirm, a pending request |
+| Customer | ayesha@, hassan@, fatima@, zain@, mariam@demo.local | other customers with plans and reviews |
+
+Product photos come from Wikimedia Commons under Creative Commons licences; see `/demo/laptops/credits.html` (linked in the footer).

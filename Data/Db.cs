@@ -114,6 +114,8 @@ public class Db(IConfiguration config, IWebHostEnvironment env)
         Exec("IF NOT EXISTS(SELECT 1 FROM Shops) BEGIN " +
              "INSERT Shops(OwnerId,Name,Address,Latitude,Longitude,Status) SELECT Id,'Metro Electronics','Rawalpindi',33.60,73.05,'Approved' FROM Users WHERE Role='Owner'; " +
              "INSERT Products(ShopId,CategoryId,Name,Description,Price,Stock) SELECT TOP 1 s.Id,c.Id,'Laptop Pro 14','Everyday productivity laptop',180000,8 FROM Shops s CROSS JOIN Categories c WHERE c.Name='Laptops'; END");
+        // Realistic shops, laptops and customer activity for demos (Data/DemoData.cs). Set "DemoData": false in appsettings.json to skip.
+        if (config.GetValue("DemoData", true)) DemoData.Seed(this);
     }
 }
 
